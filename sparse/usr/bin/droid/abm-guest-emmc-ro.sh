@@ -3,7 +3,7 @@
 # On an ABM guest boot the internal eMMC belongs to the host OS. LK power-on
 # write protects most of it and a rejected write takes the whole eMMC down, so
 # everything is made read-only before mount-android runs. Only the modem NV
-# partitions stay writable, persist and metadata get private copies from
+# partitions stay writable, persist, nvcfg and metadata get private copies from
 # abm-guest-isolate.
 
 DISK=mmcblk0

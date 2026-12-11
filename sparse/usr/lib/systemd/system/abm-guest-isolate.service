@@ -1,5 +1,5 @@
 [Unit]
-Description=Isolate host persist and metadata on ABM guest boot
+Description=Isolate host persist, nvcfg and metadata on ABM guest boot
 DefaultDependencies=no
 After=mount-android.service
 Before=droid-hal-init.service
