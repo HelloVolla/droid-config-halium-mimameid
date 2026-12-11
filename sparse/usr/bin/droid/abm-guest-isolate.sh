@@ -1,7 +1,32 @@
 #!/bin/sh
 
+# Android writes to persist, nvcfg and metadata. On a guest boot the host ones
+# are read-only (abm-guest-emmc-ro), so bind private copies on the guest data
+# partition over them. persist and nvcfg are seeded once from the host.
+
 GUEST_DIR=/userdata/.abm-guest
 ROOTFS=/var/lib/lxc/android/rootfs
+
+# bind_private <mountpoint> <name> [empty]
+bind_private() {
+	mnt=$1
+	copy=$GUEST_DIR/$2
+
+	if [ "$3" = "empty" ]; then
+		mkdir -p $copy
+	elif [ ! -d $copy ] && mountpoint -q $mnt; then
+		rm -rf $copy.tmp
+		cp -a $mnt $copy.tmp && sync && mv $copy.tmp $copy
+	fi
+
+	if [ ! -d $copy ]; then
+		echo "no private $mnt, host $2 stays read-only"
+		return
+	fi
+
+	mkdir -p $mnt
+	mount -o bind $copy $mnt
+}
 
 n=0
 while [ "$(systemctl show -p SubState --value mount-android.service)" = "running" ] && [ $n -lt 300 ]; do
@@ -9,28 +34,15 @@ while [ "$(systemctl show -p SubState --value mount-android.service)" = "running
 	n=$((n+1))
 done
 
-mountpoint -q /userdata && mkdir -p $GUEST_DIR || GUEST_DIR=
-
-if mountpoint -q /mnt/vendor/persist; then
-	if [ -n "$GUEST_DIR" ] && [ ! -d $GUEST_DIR/persist ]; then
-		rm -rf $GUEST_DIR/persist.tmp
-		cp -a /mnt/vendor/persist $GUEST_DIR/persist.tmp && sync && \
-			mv $GUEST_DIR/persist.tmp $GUEST_DIR/persist
-	fi
-	if [ -z "$GUEST_DIR" ] || [ ! -d $GUEST_DIR/persist ] || \
-		! mount -o bind $GUEST_DIR/persist /mnt/vendor/persist; then
-		echo "no private persist, remounting host persist read-only"
-		mount -o remount,ro /mnt/vendor/persist
-	fi
+if ! mountpoint -q /userdata; then
+	echo "/userdata not mounted, host partitions stay read-only"
+	exit 0
 fi
+mkdir -p $GUEST_DIR
 
-if mountpoint -q /metadata; then
-	if [ -z "$GUEST_DIR" ] || ! mkdir -p $GUEST_DIR/metadata || \
-		! mount -o bind $GUEST_DIR/metadata /metadata; then
-		echo "no private metadata, remounting host metadata read-only"
-		mount -o remount,ro /metadata
-	fi
-	mountpoint -q $ROOTFS/metadata && mount -o bind /metadata $ROOTFS/metadata
-fi
+bind_private /mnt/vendor/persist persist
+bind_private /mnt/vendor/nvcfg nvcfg
+bind_private /metadata metadata empty
+[ -d $ROOTFS/metadata ] && mount -o bind /metadata $ROOTFS/metadata
 
 exit 0
