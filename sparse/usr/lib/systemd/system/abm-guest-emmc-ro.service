@@ -1,0 +1,17 @@
+[Unit]
+Description=Make the host eMMC read-only on ABM guest boot
+DefaultDependencies=no
+Wants=dev-mmcblk0.device
+After=dev-mmcblk0.device
+Before=mount-android.service
+ConditionKernelCommandLine=ABM.bootloader=1
+ConditionKernelCommandLine=|datapart
+ConditionKernelCommandLine=|systempart
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/droid/abm-guest-emmc-ro.sh
+
+[Install]
+RequiredBy=mount-android.service
